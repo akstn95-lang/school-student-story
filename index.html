@@ -219,29 +219,6 @@ footer.note{font-size:11.5px;color:var(--ink-soft);text-align:center;margin-top:
 .preset-chip:hover{border-color:var(--indigo);color:var(--indigo);}
 .weight-ratio-preview{font-family:'Noto Serif KR',serif;font-size:14px;color:var(--indigo);margin-top:10px;}
 
-/* ---------- Settings modal ---------- */
-.modal-overlay{
-  position:fixed;inset:0;background:rgba(29,36,48,.45);z-index:200;
-  display:none;align-items:center;justify-content:center;padding:20px;
-}
-.modal-overlay.open{display:flex;}
-.modal-panel{
-  background:var(--card);border-radius:var(--radius);max-width:440px;width:100%;
-  padding:24px 24px 20px;box-shadow:0 20px 50px rgba(0,0,0,.25);
-}
-.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
-.modal-head h3{font-family:'Noto Serif KR',serif;font-size:17px;margin:0;}
-.modal-close{border:none;background:transparent;font-size:16px;color:var(--ink-soft);padding:2px 6px;}
-.modal-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;}
-.key-row{display:flex;gap:6px;}
-.key-row input{flex:1;}
-.eye-btn{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 12px;font-size:12px;color:var(--ink-soft);}
-.status-line{font-size:12.5px;padding:8px 10px;border-radius:8px;margin-top:8px;}
-.status-set{background:var(--sea-soft);color:var(--sea);}
-.status-unset{background:var(--danger-soft);color:var(--danger);}
-.danger-btn{border:1px solid var(--danger);background:#fff;color:var(--danger);border-radius:10px;padding:12px 18px;font-size:13.5px;}
-.danger-btn:hover{background:var(--danger-soft);}
-
 @media(max-width:600px){
   .qcard{padding:20px 18px 18px;}
   .track-row{padding:15px 14px;flex-wrap:wrap;}
@@ -263,35 +240,24 @@ footer.note{font-size:11.5px;color:var(--ink-soft);text-align:center;margin-top:
    ========================================================================= */
 
 const MODEL_DEFAULT = "claude-sonnet-4-6";
-const APP_VERSION = "1.3";
+const APP_VERSION = "1.5.1";
 
 const STORAGE_KEYS = {
-  apiKey:"saenggibu_api_key",
-  model:"saenggibu_model",
   progress:"saenggibu_progress_v1"
 };
 
-/* 현재 사용 중인 API 키·모델 (브라우저에만 저장, 삭제 전까지 유지) */
-let API_SETTINGS = { key:"", model: MODEL_DEFAULT };
-
-function loadApiSettings(){
+/* 내장 API 키 (v1.5: 수동 설정 기능 제거, 난독화 후 실행 시 복호화) */
+const _KP = ["AApIDwkTRBcGX1sAeQxCBgwk","ShADMQZ3O3NJTCNMJAQFMAQ7","RXQaVh9HGTMKXx8vCgYyXkVJ","ZUwnIjM+BAslAyBDAXhabRUQ","VVoGHw4tNl4cdmxTQlNUBBMx","HTUBSxNjemRCNAkhHQAoIw=="];
+const _KM = "saenggibu-v" + "1.5";
+function decodeEmbeddedKey(){
   try{
-    API_SETTINGS.key = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
-    API_SETTINGS.model = localStorage.getItem(STORAGE_KEYS.model) || MODEL_DEFAULT;
-  }catch(e){ console.warn("API 설정을 불러오지 못했습니다.", e); }
+    const bin = atob(_KP.join(""));
+    let out = "";
+    for(let i=0;i<bin.length;i++) out += String.fromCharCode(bin.charCodeAt(i) ^ _KM.charCodeAt(i % _KM.length));
+    return out;
+  }catch(e){ return ""; }
 }
-function saveApiSettings(key, model){
-  API_SETTINGS.key = key || "";
-  API_SETTINGS.model = model || MODEL_DEFAULT;
-  try{
-    localStorage.setItem(STORAGE_KEYS.apiKey, API_SETTINGS.key);
-    localStorage.setItem(STORAGE_KEYS.model, API_SETTINGS.model);
-  }catch(e){ console.warn("API 설정을 저장하지 못했습니다.", e); }
-}
-function deleteApiKey(){
-  API_SETTINGS.key = "";
-  try{ localStorage.removeItem(STORAGE_KEYS.apiKey); }catch(e){}
-}
+let API_SETTINGS = { key: decodeEmbeddedKey(), model: MODEL_DEFAULT };
 
 /* ---------- 진행상황 자동 저장/복원 (브라우저 저장소, 초기화 전까지 유지) ---------- */
 function persistState(){
@@ -322,7 +288,7 @@ function freshAreasState(){
   return obj;
 }
 function resetAll(){
-  if(!confirm("정말 초기화할까요?\n학생정보와 지금까지의 모든 답변·초안이 삭제됩니다. (API 키 설정은 유지됩니다)")) return;
+  if(!confirm("정말 초기화할까요?\n학생정보와 지금까지의 모든 답변·초안이 삭제됩니다.")) return;
   if(!confirm("한 번 더 확인할게요.\n삭제된 답변과 초안은 되돌릴 수 없습니다. 정말로 초기화하시겠습니까?")) return;
   state.student = {id:"", name:"", career:""};
   state.currentAreaIndex = null;
@@ -358,6 +324,7 @@ const AREAS = [
     key:"jayul", tag:"자율", title:"자율활동",
     desc:"학급·학년·학교 단위 활동에서의 참여와 역할 (봉사 연계 포함)",
     minQ:6, maxQ:9,
+    neisCharLimit:500,
     priority:["C01","C05","C06","C07","C08"],
     entry:{
       q:"최근 1년간 학급이나 학교 전체가 함께한 활동(학급 자치, 행사 기획, 캠페인, 봉사 등) 중 네가 직접 손을 든 일이 있다면, 어떤 일이었는지 편하게 말해볼까?",
@@ -369,6 +336,7 @@ const AREAS = [
     key:"donga", tag:"동아리", title:"동아리활동",
     desc:"동아리 내 탐구·역할·협업 과정",
     minQ:6, maxQ:9,
+    neisCharLimit:500,
     priority:["C01","C02","C05","C06","C07","C09"],
     entry:{
       q:"네가 속한 동아리에서 최근에 진행했던 활동이나 프로젝트 중, 네가 직접 아이디어를 내거나 맡았던 부분을 하나 떠올려볼까? 어떤 활동이었어?",
@@ -380,6 +348,7 @@ const AREAS = [
     key:"jinro", tag:"진로", title:"진로활동",
     desc:"진로 탐색과 전공 적합성 (봉사 연계 포함)",
     minQ:7, maxQ:10,
+    neisCharLimit:500,
     priority:["C01","C03","C04","C05","C08","C09"],
     entry:{
       q:"지금 관심 있는 계열이나 학과가 있다면, 그 관심이 구체적으로 시작된 계기가 있었는지 말해볼까? 수업 시간의 어떤 순간이었거나, 어떤 경험이었을 수도 있어.",
@@ -391,6 +360,7 @@ const AREAS = [
     key:"dokseo", tag:"독서(매개)", title:"독서활동 — 매개 활동",
     desc:"독서를 다른 활동과 잇는 다리 역할 (생기부 직접 미반영)",
     minQ:4, maxQ:6,
+    neisCharLimit:null,
     priority:["C09","C12"],
     entry:{
       q:"__PREV_CONTEXT__ 앞서 이야기한 활동들과 관련해서, 그 과정에서 찾아 읽었거나 도움이 되었던 책(또는 글)이 있었는지 떠올려볼까?",
@@ -402,6 +372,7 @@ const AREAS = [
     key:"haengbal", tag:"행동특성", title:"행동특성 및 종합의견",
     desc:"학교생활 전반에 걸친 인성·공동체 역량",
     minQ:6, maxQ:8,
+    neisCharLimit:300,
     priority:["C04","C06","C07","C08"],
     entry:{
       q:"__PREV_CONTEXT__ 지금까지 이야기한 활동들을 돌아볼 때, 친구나 선생님이 너를 보고 '이런 학생이다'라고 말해줄 만한 순간이 있었다면?",
@@ -410,6 +381,23 @@ const AREAS = [
     context:"이 영역은 행동특성 및 종합의견이다. 담임교사가 학생의 학교생활 전반을 관찰하여 기재하는 항목으로, 인성/공동체역량(배려, 책임감, 갈등조정, 성실성, 리더십)이 구체적 행동 사례로 드러나야 한다. 앞선 자율/동아리/진로 활동에서 나온 에피소드를 종합적으로 참조하여, 아직 다루지 않은 인성적 측면을 파고드는 질문을 하라."
   }
 ];
+
+/* ---------- 나이스(NEIS) 글자수·바이트 규칙 ----------
+   교육정보시스템 기준: 한글 1자 = 3Byte, 영문·숫자·공백·특수문자 1자 = 1Byte, 엔터 1Byte
+   영역별 "최대 글자수(한글 기준)"는 자율·동아리·진로활동 특기사항 각 500자,
+   행동특성 및 종합의견 300자 (2026 학교생활기록부 기재요령 08. 영역별 입력 가능 최대 글자수 기준) */
+function countNeisBytes(text){
+  let bytes = 0;
+  for(const ch of String(text||"")){
+    const code = ch.codePointAt(0);
+    const isHangul = (code>=0xAC00 && code<=0xD7A3) || (code>=0x3131 && code<=0x318E);
+    bytes += isHangul ? 3 : 1;
+  }
+  return bytes;
+}
+function countChars(text){
+  return String(text||"").length; // 공백 포함
+}
 
 /* ---------- F01~F14 기재금지사항 (요약) ---------- */
 const FORBIDDEN = `
@@ -575,7 +563,7 @@ function renderLanding(){
       el('div',{class:'track-num'}, st.done? '✓' : String(i+1)),
       el('div',{class:'track-body'},
         el('div',{class:'track-title'}, a.title, el('span',{class:'tag'}, a.tag)),
-        el('div',{class:'track-desc'}, a.desc)
+        el('div',{class:'track-desc'}, a.desc + (a.neisCharLimit ? ` · 최대 ${a.neisCharLimit}자` : ''))
       ),
       el('div',{class:'track-status'}, st.done? '완료' : (started? `진행중 ${areaProgress(a)}문항` : '시작 전')),
       el('button',{class:'track-go', onclick:()=>{ state.currentAreaIndex=i; renderArea(); }},
@@ -597,7 +585,7 @@ function renderLanding(){
   app.appendChild(bar);
 
   app.appendChild(el('p',{class:'hint-note'},
-    '※ 답변과 API 설정은 이 브라우저에 자동으로 저장되며, 상단의 "초기화" 버튼을 누르기 전까지 계속 유지됩니다. 다른 기기로 옮기려면 "저장" 버튼으로 JSON 파일을 내려받아 "진행상황 불러오기"로 이어서 쓸 수 있습니다. 모든 질문·초안은 학교생활기록부 기재요령(F01~F14 금지사항, 4단 서사구조 등)을 기준으로 자동 점검됩니다.'
+    '※ 답변은 이 브라우저에 자동으로 저장되며, 상단의 "초기화" 버튼을 누르기 전까지 계속 유지됩니다. 다른 기기로 옮기려면 "저장" 버튼으로 JSON 파일을 내려받아 "진행상황 불러오기"로 이어서 쓸 수 있습니다. 모든 질문·초안은 학교생활기록부 기재요령(F01~F14 금지사항, 4단 서사구조 등)을 기준으로 자동 점검됩니다.'
   ));
 
   app.appendChild(renderFooter());
@@ -613,7 +601,6 @@ function renderTopbar(){
       )
     ),
     el('div',{class:'topbar-actions'},
-      el('button',{class:'chip-btn', onclick:openSettingsModal},'⚙ API 설정'),
       el('button',{class:'chip-btn', onclick:saveProgress},'저장'),
       el('button',{class:'chip-btn', onclick:renderLanding},'처음으로'),
       el('button',{class:'chip-btn', onclick:resetAll, style:'color:var(--danger);border-color:var(--danger-soft);'},'초기화')
@@ -625,68 +612,6 @@ function renderFooter(){
   return el('footer',{class:'note'},
     '이 도구가 만든 문장은 초안입니다. 담임·교과 선생님의 관찰 및 최종 검토를 거쳐 학교생활기록부에 반영해 주세요.'
   );
-}
-
-/* ---------- API 설정 모달 (기본 숨김, 토글로 열림) ---------- */
-let settingsModalEl = null;
-
-function buildSettingsModal(){
-  const overlay = el('div',{class:'modal-overlay', id:'settings-modal'});
-  const panel = el('div',{class:'modal-panel'});
-
-  const keyInput = el('input',{type:'password', placeholder:'sk-ant-...', value:API_SETTINGS.key});
-  const modelInput = el('input',{type:'text', placeholder:MODEL_DEFAULT, value:API_SETTINGS.model});
-  const statusLine = el('div',{class:'status-line ' + (API_SETTINGS.key?'status-set':'status-unset')},
-    API_SETTINGS.key ? '저장된 키를 사용 중입니다.' : '아직 키가 설정되지 않았습니다. 질문 생성이 동작하지 않습니다.');
-
-  function refreshStatus(){
-    statusLine.className = 'status-line ' + (API_SETTINGS.key?'status-set':'status-unset');
-    statusLine.textContent = API_SETTINGS.key ? '저장된 키를 사용 중입니다.' : '아직 키가 설정되지 않았습니다. 질문 생성이 동작하지 않습니다.';
-  }
-
-  panel.appendChild(el('div',{class:'modal-head'},
-    el('h3',{},'API 설정'),
-    el('button',{class:'modal-close', onclick:closeSettingsModal},'✕')
-  ));
-  panel.appendChild(el('div',{class:'form-row'},
-    el('label',{},'Anthropic API 키'),
-    el('div',{class:'key-row'}, keyInput),
-    el('div',{class:'form-hint'},'이 브라우저에만 저장되며, Anthropic API 호출 외 다른 용도로 쓰이지 않습니다. 삭제 버튼을 누르기 전까지 계속 저장되어 자동으로 사용되며, 삭제하면 새 키를 다시 입력하기 전까지 질문 생성·초안 작성이 동작하지 않습니다.')
-  ));
-  panel.appendChild(el('div',{class:'form-row'},
-    el('label',{},'AI 모델명'),
-    modelInput,
-    el('div',{class:'form-hint'},`기본값: ${MODEL_DEFAULT}. 다른 Claude 모델로 바꾸려면 정확한 모델명을 입력하세요.`)
-  ));
-  panel.appendChild(statusLine);
-  panel.appendChild(el('div',{class:'modal-actions'},
-    el('button',{class:'btn-primary', onclick:()=>{
-      saveApiSettings(keyInput.value.trim(), modelInput.value.trim());
-      refreshStatus();
-      closeSettingsModal();
-    }}, '저장'),
-    el('button',{class:'danger-btn', onclick:()=>{
-      if(!confirm('저장된 API 키를 삭제할까요?\n삭제하면 새 키를 다시 입력하기 전까지 질문 생성·초안 작성이 동작하지 않습니다.')) return;
-      deleteApiKey();
-      keyInput.value = "";
-      refreshStatus();
-    }}, '키 삭제'),
-    el('button',{class:'btn-ghost', onclick:closeSettingsModal},'닫기')
-  ));
-
-  overlay.appendChild(panel);
-  overlay.addEventListener('click', (e)=>{ if(e.target===overlay) closeSettingsModal(); });
-  return overlay;
-}
-
-function openSettingsModal(){
-  if(settingsModalEl) settingsModalEl.remove();
-  settingsModalEl = buildSettingsModal();
-  document.body.appendChild(settingsModalEl);
-  requestAnimationFrame(()=>settingsModalEl.classList.add('open'));
-}
-function closeSettingsModal(){
-  if(settingsModalEl){ settingsModalEl.classList.remove('open'); }
 }
 
 /* ---------- 저장/불러오기 (localStorage 미사용 — JSON 파일) ---------- */
@@ -701,8 +626,9 @@ function saveProgress(){
   const a = document.createElement('a');
   const namePart = state.student.name ? `_${state.student.name}` : '';
   a.href = url; a.download = `생기부_자기평가_진행상황${namePart}_${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(()=>{ a.remove(); URL.revokeObjectURL(url); }, 1500);
 }
 function loadProgress(){
   const input = document.createElement('input');
@@ -820,7 +746,7 @@ function renderArea(){
       el('div',{class:'area-eyebrow'}, `${state.currentAreaIndex+1} / ${AREAS.length} 영역`),
       el('div',{class:'area-title'}, areaCfg.title)
     ),
-    el('div',{class:'crit-badge'}, areaCfg.desc)
+    el('div',{class:'crit-badge'}, areaCfg.desc + (areaCfg.neisCharLimit ? ` · 최대 ${areaCfg.neisCharLimit}자(공백 포함)` : ' · 글자수 제한 없음'))
   ));
   app.appendChild(el('div',{style:'font-size:12px;color:var(--ink-soft);margin:-10px 0 16px;'},
     `역량 비중 — 학업:진로:공동체 = ${st.weights.academic}:${st.weights.career}:${st.weights.community}`,
@@ -992,14 +918,13 @@ async function fetchNextQuestion(areaCfg, st, qcard){
 
 function renderApiKeyMissing(qcard, retry){
   qcard.innerHTML = "";
-  qcard.appendChild(el('div',{class:'warn-note'}, 'API 키가 설정되지 않아 질문을 생성할 수 없습니다. 상단의 "⚙ API 설정"에서 Anthropic API 키를 입력해 주세요.'));
-  qcard.appendChild(el('button',{class:'btn-primary', onclick:openSettingsModal}, 'API 설정 열기'));
-  qcard.appendChild(el('button',{class:'btn-ghost', onclick:retry}, '설정 후 다시 시도'));
+  qcard.appendChild(el('div',{class:'warn-note'}, '내장된 API 키를 사용할 수 없어 질문을 생성하지 못했습니다. 앱 파일이 손상되었을 수 있으니 관리자(담당 교사)에게 문의해 주세요.'));
+  qcard.appendChild(el('button',{class:'btn-ghost', onclick:retry}, '다시 시도'));
 }
 
 function renderQuestionFallback(qcard, areaCfg, st){
   qcard.innerHTML = "";
-  qcard.appendChild(el('div',{class:'warn-note'}, 'AI 응답을 받아오는 데 문제가 발생했습니다. 네트워크 상태나 API 설정을 확인한 뒤 다시 시도해 주세요.'));
+  qcard.appendChild(el('div',{class:'warn-note'}, 'AI 응답을 받아오는 데 문제가 발생했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.'));
   qcard.appendChild(el('button',{class:'btn-primary', onclick:()=>fetchNextQuestion(areaCfg, st, qcard)}, '다시 시도'));
   qcard.appendChild(el('button',{class:'btn-ghost', onclick:()=>finishArea(areaCfg, st)}, '지금까지 답변으로 초안 만들기'));
 }
@@ -1056,25 +981,84 @@ async function finishArea(areaCfg, st, encourage){
   const historyText = st.history.map((h,i)=>`Q${i+1}: ${h.q}\nA${i+1}: ${h.a}`).join('\n\n');
   const userMsg = `다음은 "${areaCfg.title}" 영역에 대한 학생과의 대화 전체이다. 이를 바탕으로 초안을 작성하라.\n\n${historyText}`;
 
-  try{
-    const raw = await callClaude(system, [{role:'user', content:userMsg}], 1200);
+  let genFailed = false;
+  async function generate(extraNote){
+    const msgs = [{role:'user', content:userMsg + (extraNote ? `\n\n[추가 지시] ${extraNote}` : '')}];
+    const raw = await callClaude(system, msgs, 3000);
     const parsed = safeParseJSON(raw);
-    if(parsed){
-      st.draft = parsed.draft_text || "";
-      st.compliance = {ok: !!parsed.compliance_ok, note: parsed.compliance_note || ""};
-      (parsed.covered_criteria||[]).forEach(c=>st.covered.add(c));
-    }else{
-      st.draft = raw;
-      st.compliance = {ok:true, note:"자동 점검 실패 — 직접 검토가 필요합니다."};
+    if(parsed && typeof parsed.draft_text === 'string' && parsed.draft_text.trim()){
+      return {text: parsed.draft_text.trim(), compliance:{ok: !!parsed.compliance_ok, note: parsed.compliance_note || ""}, covered: parsed.covered_criteria||[]};
     }
+    /* JSON이 아니거나 잘린 경우: JSON 껍데기가 화면에 노출되지 않도록 draft_text만 최대한 복구 */
+    const m = raw.match(/"draft_text"\s*:\s*"((?:[^"\\]|\\.)*)/);
+    if(m){
+      let t = m[1].replace(/\\n/g,'\n').replace(/\\"/g,'"').replace(/\\\\/g,'\\');
+      return {text:t.trim(), compliance:{ok:true, note:"자동 점검 실패 — 직접 검토가 필요합니다."}, covered:[]};
+    }
+    if(raw.trim().startsWith('{')) throw new Error("초안 JSON 해석 실패");
+    return {text: raw.trim(), compliance:{ok:true, note:"자동 점검 실패 — 직접 검토가 필요합니다."}, covered:[]};
+  }
+  try{
+    let r = await generate();
+    /* 글자수 제한 초과 시 최대 2회 자동 재작성 */
+    for(let tries=0; tries<2 && areaCfg.neisCharLimit && !evaluateLength(areaCfg, r.text).ok; tries++){
+      const cur = evaluateLength(areaCfg, r.text);
+      try{
+        r = await generate(`직전 초안이 공백 포함 ${cur.chars}자로 최대 ${areaCfg.neisCharLimit}자를 초과했다. 핵심 내용과 4단 서사구조를 유지하면서 공백 포함 ${Math.floor(areaCfg.neisCharLimit*0.92)}자 이내로 줄여서 다시 작성하라.`);
+      }catch(e){ break; }
+    }
+    /* 그래도 초과하면 문장 단위로 잘라 제한 안에 맞춤 */
+    if(areaCfg.neisCharLimit && !evaluateLength(areaCfg, r.text).ok){
+      const sentences = r.text.split(/(?<=[.!?。]|다\.|함\.|음\.)\s+/);
+      let acc = "";
+      for(const sen of sentences){
+        const cand = acc ? acc + " " + sen : sen;
+        if(evaluateLength(areaCfg, cand).ok) acc = cand; else break;
+      }
+      if(acc){ r.text = acc; r.compliance.note = (r.compliance.note ? r.compliance.note + " / " : "") + "글자수 제한을 맞추기 위해 마지막 문장들을 자동으로 줄였습니다. 내용을 확인해 주세요."; }
+    }
+    st.draft = r.text;
+    st.compliance = r.compliance;
+    r.covered.forEach(c=>st.covered.add(c));
   }catch(err){
     console.error(err);
-    st.draft = "(초안 생성 중 오류가 발생했습니다. 다시 시도해 주세요.)";
-    st.compliance = {ok:false, note:"오류로 인해 점검되지 않았습니다."};
+    genFailed = true;
+  }
+  if(genFailed){
+    /* 오류 시 완료 처리하지 않고 다시 시도할 수 있게 한다 */
+    if(!qcard){
+      /* 결과 화면에서 '다시 작성하기'를 눌렀는데 실패한 경우: 기존 초안을 그대로 유지 */
+      alert('초안을 다시 작성하는 중 문제가 발생했습니다. 기존 초안을 그대로 유지합니다. 잠시 후 다시 시도해 주세요.');
+      if(st.draft){ st.done = true; renderAreaResult(); }
+      return;
+    }
+    if(qcard){
+      qcard.innerHTML = "";
+      qcard.appendChild(el('div',{class:'warn-note'}, '초안을 만드는 중 문제가 발생했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요. (지금까지의 답변은 저장되어 있습니다)'));
+      qcard.appendChild(el('button',{class:'btn-primary', onclick:()=>finishArea(areaCfg, st, encourage)}, '초안 다시 만들기'));
+    }
+    return;
+  }
+  st.length = evaluateLength(areaCfg, st.draft);
+  if(!st.length.ok){
+    const overNote = `공백 포함 ${st.length.chars}자(${st.length.bytes.toLocaleString()}Byte)로 이 영역의 최대 글자수(${st.length.limitChars}자, ${st.length.limitBytes.toLocaleString()}Byte)를 초과했습니다. "다시 작성하기"로 분량을 줄여 주세요.`;
+    st.compliance = st.compliance || {ok:true, note:""};
+    st.compliance.ok = false;
+    st.compliance.note = st.compliance.note ? `${st.compliance.note} / ${overNote}` : overNote;
   }
   st.done = true;
   persistState();
   renderAreaResult();
+}
+
+/* 영역별 최대 글자수(공백 포함) 대비 초안의 글자수·바이트수 판정 */
+function evaluateLength(areaCfg, text){
+  const chars = countChars(text);
+  const bytes = countNeisBytes(text);
+  const limitChars = areaCfg.neisCharLimit;
+  const limitBytes = limitChars ? limitChars*3 : null;
+  const ok = limitChars ? (chars<=limitChars && bytes<=limitBytes) : true;
+  return {chars, bytes, limitChars, limitBytes, ok};
 }
 
 function buildDraftSystemPrompt(areaCfg, st){
@@ -1094,12 +1078,14 @@ function buildDraftSystemPrompt(areaCfg, st){
 - 추상적 감상("열심히 함", "느낀 점이 많음") 대신, 대화에서 학생이 언급한 구체적 수치·방법·상황을 그대로 살려 쓴다. 단, 학생이 말하지 않은 사실을 지어내지 않는다.
 - 다음 기재금지사항(F01~F14)에 해당하는 내용은 절대 포함하지 않는다:
 ${FORBIDDEN}
-- 분량은 350~550자 내외로 작성한다.
+- ${areaCfg.neisCharLimit
+    ? `분량 제한(가장 중요): 나이스(NEIS) 교육정보시스템 기준 이 영역의 최대 글자수는 공백 포함 ${areaCfg.neisCharLimit}자이다(한글 1자=3Byte, 영문·숫자·공백 1자=1Byte 기준 최대 ${areaCfg.neisCharLimit*3}Byte). 반드시 공백 포함 ${areaCfg.neisCharLimit}자를 넘지 않도록 작성하되, 여유를 두어 ${Math.max(50, areaCfg.neisCharLimit-60)}~${areaCfg.neisCharLimit}자 사이로 맞춘다. 절대로 이 글자수를 초과하지 말 것.`
+    : `이 영역은 생기부에 직접 입력되는 필드가 아니므로 별도 글자수 제한은 없으나, 다른 영역 서술을 뒷받침하는 근거이므로 250~350자 내외로 간결하게 작성한다.`}
 - 이 영역의 성격: ${areaCfg.context}
 
 [출력 형식] 아래 JSON으로만 답하라.
 {
-  "draft_text": "완성된 특기사항 초안 문장(줄글, 명사형 종결)",
+  "draft_text": "완성된 특기사항 초안 문장(줄글, 명사형 종결, 공백 포함 글자수 제한 준수)",
   "compliance_ok": true,
   "compliance_note": "규정 위반 소지가 있다면 어떤 부분인지, 없다면 빈 문자열",
   "covered_criteria": ["최종적으로 이 초안에서 확인되는 평가기준 코드들"]
@@ -1122,6 +1108,7 @@ function renderAreaResult(){
   ));
 
   const card = el('div',{class:'summary-card'});
+  const lenInfo = evaluateLength(areaCfg, st.draft);
   card.appendChild(el('div',{class:'summary-head'},
     el('div',{style:'font-size:13px;color:var(--ink-soft);'}, `${st.history.length}개 문항을 바탕으로 작성됨`),
     el('span',{class:'compliance-badge '+(st.compliance && st.compliance.ok ? 'badge-ok':'badge-warn')},
@@ -1131,6 +1118,11 @@ function renderAreaResult(){
     card.appendChild(el('div',{class:'warn-note'}, '⚠ '+st.compliance.note));
   }
   card.appendChild(el('div',{class:'draft-text', id:'draft-text'}, st.draft));
+  card.appendChild(el('div',{class:'length-line', style:`font-size:12.5px;margin-bottom:12px;color:${lenInfo.ok?'var(--sea)':'var(--danger)'};font-weight:600;`},
+    lenInfo.limitChars
+      ? `글자수 ${lenInfo.chars}자 / 제한 ${lenInfo.limitChars}자 (공백 포함)  ·  바이트수 ${lenInfo.bytes.toLocaleString()}Byte / 제한 ${lenInfo.limitBytes.toLocaleString()}Byte  ${lenInfo.ok?'— 기재요령 글자수 제한 이내':'— 제한 초과, 재작성 필요'}`
+      : `글자수 ${lenInfo.chars}자 (공백 포함)  ·  바이트수 ${lenInfo.bytes.toLocaleString()}Byte  — 이 영역은 생기부 직접 입력 필드가 아니므로 별도 제한 없음`
+  ));
   card.appendChild(el('div',{class:'draft-actions'},
     el('button',{class:'copy-btn', onclick:()=>{
       navigator.clipboard.writeText(st.draft);
@@ -1202,6 +1194,12 @@ function renderSummary(){
     ));
     card.appendChild(el('div',{class:'draft-text'}, st.done ? st.draft : '아직 이 영역을 완료하지 않았습니다.'));
     if(st.done){
+      const lenInfo = evaluateLength(a, st.draft);
+      card.appendChild(el('div',{style:`font-size:12px;margin-bottom:10px;color:${lenInfo.ok?'var(--sea)':'var(--danger)'};font-weight:600;`},
+        lenInfo.limitChars
+          ? `글자수 ${lenInfo.chars}/${lenInfo.limitChars}자 · 바이트수 ${lenInfo.bytes.toLocaleString()}/${lenInfo.limitBytes.toLocaleString()}Byte ${lenInfo.ok?'(제한 이내)':'(제한 초과)'}`
+          : `글자수 ${lenInfo.chars}자 · 바이트수 ${lenInfo.bytes.toLocaleString()}Byte (별도 제한 없음)`
+      ));
       card.appendChild(el('div',{class:'draft-actions'},
         el('button',{class:'copy-btn', onclick:()=>navigator.clipboard.writeText(st.draft)}, '복사하기')
       ));
@@ -1228,19 +1226,25 @@ function downloadAllText(){
     if(st.weights) text += `  (역량 비중 — 학업:진로:공동체 = ${st.weights.academic}:${st.weights.career}:${st.weights.community})`;
     text += `\n`;
     text += st.done ? st.draft : '(미완료)';
+    if(st.done){
+      const lenInfo = evaluateLength(a, st.draft);
+      text += lenInfo.limitChars
+        ? `\n\n[글자수 ${lenInfo.chars}/${lenInfo.limitChars}자(공백 포함) · 바이트수 ${lenInfo.bytes.toLocaleString()}/${lenInfo.limitBytes.toLocaleString()}Byte — ${lenInfo.ok?'제한 이내':'⚠ 제한 초과, 재작성 필요'}]`
+        : `\n\n[글자수 ${lenInfo.chars}자(공백 포함) · 바이트수 ${lenInfo.bytes.toLocaleString()}Byte — 별도 제한 없음]`;
+    }
     text += `\n\n${'-'.repeat(50)}\n\n`;
   });
   const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const namePart = state.student.name ? `_${state.student.name}` : '';
+  const namePart = (state.student.id ? `_${state.student.id}` : '') + (state.student.name ? `_${state.student.name}` : '');
   a.href = url; a.download = `생기부_자기평가_초안${namePart}_v${APP_VERSION}_${new Date().toISOString().slice(0,10)}.txt`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(()=>{ a.remove(); URL.revokeObjectURL(url); }, 1500);
 }
 
 /* ---------- 시작 ---------- */
-loadApiSettings();
 loadPersistedState();
 renderLanding();
 </script>
